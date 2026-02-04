@@ -1,0 +1,134 @@
+services:
+  # PostgreSQL với TimescaleDB extension
+  timescaledb:
+    image: timescale/timescaledb:latest-pg15
+    container_name: phone_timescaledb
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres123
+      POSTGRES_DB: phone_recommendation
+    ports:
+      - "5432:5432"
+    volumes:
+      - timescaledb_data:/var/lib/postgresql/data
+      - ./scripts/init-db.sql:/docker-entrypoint-initdb.d/init-db.sql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # Redis Cache
+  redis:
+    image: redis:7-alpine
+    container_name: phone_redis
+    restart: unless-stopped
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis_data:/data
+    command: redis-server --appendonly yes
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # Python Application
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: phone_app
+    restart: unless-stopped
+    ports:
+      - "8000:8000"  # FastAPI/API Server
+      - "8501:8501"  # Streamlit Dashboard
+    environment:
+      # PostgreSQL/TimescaleDB
+      POSTGRES_HOST: timescaledb
+      POSTGRES_PORT: 5432
+      POSTGRES_DB: phone_recommendation
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres123
+      
+      TIMESCALE_HOST: timescaledb
+      TIMESCALE_PORT: 5432
+      TIMESCALE_DB: phone_timeseries
+      TIMESCALE_USER: postgres
+      TIMESCALE_PASSWORD: postgres123
+      
+      # Redis
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
+      REDIS_PASSWORD: ""
+      
+      # ChromaDB
+      CHROMA_PERSIST_DIR: /app/data/chroma_db
+      
+      # Settings
+      USE_REDIS_CACHE: "true"
+      DEBUG_SQL: "false"
+    volumes:
+      - ./data:/app/data
+      - ./docs:/app/docs
+      - ./migration:/app/migration
+      - ./database:/app/database
+      - ./libs:/app/libs
+      - ./scripts:/app/scripts
+      - ./.env:/app/.env
+    depends_on:
+      timescaledb:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    command: tail -f /dev/null
+    # To run setup manually: docker-compose exec app python setup_database.py
+    # To run API server: docker-compose exec app uvicorn api_server:app --host 0.0.0.0 --port 8000
+    # To run Streamlit: docker-compose exec app streamlit run dashboard_db.py
+    # command: streamlit run dashboard.py --server.port 8501 --server.address 0.0.0.0
+
+  # PgAdmin (Optional - Web UI cho PostgreSQL)
+  pgadmin:
+    image: dpage/pgadmin4:latest
+    container_name: phone_pgadmin
+    restart: unless-stopped
+    environment:
+      PGADMIN_DEFAULT_EMAIL: admin@admin.com
+      PGADMIN_DEFAULT_PASSWORD: admin123
+      PGADMIN_CONFIG_SERVER_MODE: 'False'
+    ports:
+      - "5050:80"
+    volumes:
+      - pgadmin_data:/var/lib/pgadmin
+    depends_on:
+      - timescaledb
+    profiles:
+      - tools  # Chỉ chạy khi: docker-compose --profile tools up
+
+  # Redis Commander (Optional - Web UI cho Redis)
+  redis-commander:
+    image: rediscommander/redis-commander:latest
+    container_name: phone_redis_commander
+    restart: unless-stopped
+    environment:
+      REDIS_HOSTS: local:redis:6379
+    ports:
+      - "8081:8081"
+    depends_on:
+      - redis
+    profiles:
+      - tools  # Chỉ chạy khi: docker-compose --profile tools up
+
+volumes:
+  timescaledb_data:
+    driver: local
+  redis_data:
+    driver: local
+  pgadmin_data:
+    driver: local
+
+networks:
+  default:
+    name: phone_network

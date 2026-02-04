@@ -1,0 +1,33 @@
+# ==================== Data Processing ====================
+requests
+pandas
+openpyxl
+beautifulsoup4
+numpy>=1.21.0
+
+# ==================== Web Framework ====================
+streamlit>=1.28.0
+plotly>=5.0.0
+
+# ==================== Machine Learning ====================
+scikit-learn>=1.0.0
+statsmodels>=0.13.0
+
+# ==================== Database ====================
+# PostgreSQL & TimescaleDB
+sqlalchemy>=2.0.0
+psycopg2-binary>=2.9.0
+alembic>=1.12.0
+
+# Redis
+redis>=5.0.0
+hiredis>=2.2.0
+
+# ChromaDB (đã có)
+chromadb>=0.4.0
+
+# ==================== Environment ====================
+python-dotenv>=1.0.0
+
+# ==================== Utilities ====================
+tqdm>=4.65.0
